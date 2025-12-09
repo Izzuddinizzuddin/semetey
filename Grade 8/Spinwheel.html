@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Animal Spin Wheel</title>
+  <style>
+    :root{--size:420px}
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#f7fbff,#e8f0ff)}
+    .wrap{display:grid;grid-template-columns:1fr 320px;gap:28px;align-items:center}
+    .wheel-wrap{width:var(--size);height:var(--size);display:flex;align-items:center;justify-content:center}
+    canvas#wheel{width:100%;height:100%;border-radius:50%;box-shadow:0 8px 30px rgba(18,38,63,.12)}
+    .panel{width:320px}
+    h1{font-size:20px;margin:0 0 12px}
+    p{margin:0 0 16px;color:#344055}
+    button{display:inline-block;padding:12px 18px;border-radius:12px;border:0;background:#0b6cff;color:#fff;font-weight:600;cursor:pointer;box-shadow:0 6px 16px rgba(11,108,255,.18)}
+    button:active{transform:translateY(1px)}
+    .result{margin-top:16px;padding:12px;border-radius:10px;background:#fff;box-shadow:0 6px 16px rgba(16,24,40,.06)}
+    .pointer{position:relative;margin-top:-24px;height:24px;display:flex;align-items:center;justify-content:center}
+    .pointer:after{content:'';width:0;height:0;border-left:14px solid transparent;border-right:14px solid transparent;border-bottom:20px solid #ff4757;transform:translateY(-2px)}
+    .controls{display:flex;flex-direction:column;gap:8px}
+    label{font-size:13px;color:#334155}
+    input[type=range]{width:100%}
+    footer{grid-column:1 / -1;margin-top:12px;color:#94a3b8;font-size:13px}
+    @media (max-width:880px){.wrap{grid-template-columns:1fr;gap:18px;padding:20px}.panel{order:2}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div style="text-align:center">
+      <div class="wheel-wrap">
+        <canvas id="wheel" width="800" height="800" aria-label="Animal spin wheel"></canvas>
+      </div>
+      <div class="pointer" aria-hidden="true"></div>
+    </div>
+
+    <div class="panel">
+      <h1>Animal Spin Wheel</h1>
+      <p>Click <strong>Spin</strong> to rotate the wheel and land on an animal. You can edit the animal list directly in the code or add images.</p>
+
+      <div class="controls">
+        <button id="spinBtn">Spin</button>
+        <label>Deceleration (more = slower stop)
+          <input id="decel" type="range" min="0.95" max="0.998" step="0.001" value="0.987">
+        </label>
+        <label>Number of Spins before slowing
+          <input id="startSpins" type="range" min="3" max="15" step="1" value="6">
+        </label>
+      </div>
+
+      <div class="result" id="result" role="status" aria-live="polite">Result: <strong id="resText">—</strong></div>
+
+      <hr style="margin:14px 0;border:none;border-top:1px solid #e6eefc">
+      <p style="font-size:13px;color:#52607a">Tip: Replace each animal's emoji with image URLs (or base64) if you want pictures on each slice. See the code comments.</p>
+    </div>
+
+    <footer>Made with ✨ — editable single-file HTML/CSS/JS</footer>
+  </div>
+
+  <script>
+    /* ===== MODIFY THESE ===== */
+    // Each item can be: {label: 'Lion', icon: '🦁'} OR {label:'Elephant', icon:'', imageUrl:'https://...' }
+    const items = [
+      {label:'Lion', icon:'🦁'},
+      {label:'Elephant', icon:'🐘'},
+      {label:'Monkey', icon:'🐵'},
+      {label:'Penguin', icon:'🐧'},
+      {label:'Giraffe', icon:'🦒'},
+      {label:'Panda', icon:'🐼'},
+      {label:'Tiger', icon:'🐯'},
+      {label:'Fox', icon:'🦊'}
+    ];
+    /* ======================== */
+
+    const canvas = document.getElementById('wheel');
+    const ctx = canvas.getContext('2d');
+    const cw = canvas.width, ch = canvas.height, r = Math.min(cw,ch)/2 - 8;
+
+    let angle = 0; // current rotation (radians)
+    let angularVelocity = 0; // radians per frame
+    let animating = false;
+
+    // draw wheel
+    function drawWheel(){
+      ctx.clearRect(0,0,cw,ch);
+      ctx.save();
+      ctx.translate(cw/2,ch/2);
+      ctx.rotate(angle);
+      const slice = (Math.PI*2)/items.length;
+
+      for(let i=0;i<items.length;i++){
+        const start = i*slice;
+        // alternate colors
+        ctx.beginPath();
+        ctx.moveTo(0,0);
+        ctx.arc(0,0,r,start,start+slice);
+        ctx.closePath();
+        ctx.fillStyle = i%2===0? '#fff' : '#f1f7ff';
+        ctx.fill();
+        ctx.strokeStyle = '#eef6ff';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // draw label and emoji
+        ctx.save();
+        ctx.rotate(start + slice/2);
+        ctx.translate(r*0.62,0);
+        ctx.rotate(Math.PI/2);
+        ctx.font = '28px serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0b2447';
+        const it = items[i];
+        // draw icon (emoji or image)
+        if(it.imageUrl){
+          // load image if present (synchronous drawing may miss on first frame)
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.src = it.imageUrl;
+          img.onload = ()=>{ drawWheel(); }
+          ctx.drawImage(img,-28,-28,56,56);
+        } else {
+          ctx.fillText(it.icon || '', 0, -8);
+        }
+        ctx.fillText(it.label, 0, 28);
+        ctx.restore();
+      }
+
+      ctx.restore();
+
+      // center circle
+      ctx.beginPath(); ctx.arc(cw/2,ch/2,48,0,Math.PI*2); ctx.fillStyle='#0b6cff'; ctx.fill();
+      ctx.beginPath(); ctx.arc(cw/2,ch/2,36,0,Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+    }
+
+    function animate(){
+      if(!animating) return;
+      angle += angularVelocity;
+      angularVelocity *= decelVal; // friction
+      if(Math.abs(angularVelocity) < 0.0005){
+        angularVelocity = 0; animating = false; onStop();
+      }
+      drawWheel();
+      requestAnimationFrame(animate);
+    }
+
+    function onStop(){
+      // find which slice is at the pointer (top)
+      // pointer at angle 0 (up) => compute normalized angle
+      const normalized = (2*Math.PI - (angle % (2*Math.PI))) % (2*Math.PI);
+      const slice = (2*Math.PI)/items.length;
+      const index = Math.floor(normalized / slice) % items.length;
+      const chosen = items[index];
+      document.getElementById('resText').textContent = chosen.label + ' ' + (chosen.icon||'');
+    }
+
+    // UI
+    const spinBtn = document.getElementById('spinBtn');
+    const decelSlider = document.getElementById('decel');
+    const startSpinsSlider = document.getElementById('startSpins');
+    let decelVal = parseFloat(decelSlider.value);
+
+    decelSlider.addEventListener('input', ()=>{ decelVal = parseFloat(decelSlider.value); });
+
+    spinBtn.addEventListener('click', ()=>{
+      if(animating) return; // ignore if already spinning
+      // set angular velocity: pick random direction and base speed
+      const spins = parseInt(startSpinsSlider.value,10);
+      const full = spins * (2*Math.PI);
+      // add random offset so it doesn't always land same
+      const extra = Math.random() * 2*Math.PI;
+      // compute required initial angular velocity to slow to stop under exponential decay
+      // approximate: angularVelocity * (decelVal^t) -> 0 after frames; we'll set initial velocity proportional to full+extra
+      angularVelocity = (full + extra) / 120; // 120 frames baseline
+      if(Math.random() < 0.5) angularVelocity *= -1; // random direction
+      animating = true; requestAnimationFrame(animate);
+      document.getElementById('resText').textContent = 'Spinning...';
+    });
+
+    // initial draw
+    drawWheel();
+
+    // make canvas responsive
+    function resizeCanvas(){
+      const rect = canvas.getBoundingClientRect();
+      const scale = window.devicePixelRatio || 1;
+      canvas.width = rect.width * scale;
+      canvas.height = rect.height * scale;
+      ctx.setTransform(scale,0,0,scale,0,0);
+      drawWheel();
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // accessibility: keyboard
+    spinBtn.addEventListener('keydown', (e)=>{ if(e.key === 'Enter' || e.key === ' ') spinBtn.click(); });
+  </script>
+</body>
+</html>
